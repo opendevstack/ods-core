@@ -4,9 +4,33 @@ SHELL = /bin/bash
 MAKEFLAGS += --warn-undefined-variables
 MAKEFLAGS += --no-builtin-rules
 
-# Load environment variables from ods-core.env file
-include ../ods-configuration/ods-core.env
-export $(shell sed 's/=.*//' ../ods-configuration/ods-core.env)
+# Load environment variables from encrypted ods-core.env file.
+#
+# Usage:
+#   - Keep encrypted values in ../ods-configuration/ods-core.env.enc.
+#   - Keep the matching Tailor private key in ../ods-configuration/private.key.
+#   - Override the key location when needed, for example:
+#       make TAILOR_PRIVATE_KEY=/path/to/private.key install-ods-project
+#
+# Tailor reveals the file into a temporary plaintext file. The file is read
+# with Make's $(file <...) function so newlines and values containing spaces
+# are preserved. It is removed immediately after Make evaluates its contents.
+# Tailor's .B64 suffix is normalized to the unsuffixed Make variable
+# (for example, ODS_NAMESPACE.B64 becomes ODS_NAMESPACE). Explicit _B64
+# entries remain unchanged and keep their _B64 suffix.
+ODS_CONFIGURATION_DIR := ../ods-configuration
+ODS_CONFIGURATION_FULL_PATH := $(abspath $(ODS_CONFIGURATION_DIR))
+ODS_CORE_ENV_ENCRYPTED := $(ODS_CONFIGURATION_FULL_PATH)/ods-core.env.enc
+TAILOR_PRIVATE_KEY ?= $(ODS_CONFIGURATION_FULL_PATH)/private.key
+ODS_CORE_ENV_DECRYPTED := $(shell mktemp)
+$(shell tailor --private-key $(TAILOR_PRIVATE_KEY) secrets reveal $(ODS_CORE_ENV_ENCRYPTED) | sed -E '/^[[:space:]]*#/d;/^[[:space:]]*$$/d;s/^([A-Za-z_][A-Za-z0-9_]*)\.B64=(.*)$$/\1=\2/' > $(ODS_CORE_ENV_DECRYPTED) || rm -f $(ODS_CORE_ENV_DECRYPTED))
+ifeq ($(wildcard $(ODS_CORE_ENV_DECRYPTED)),)
+	$(error Could not decrypt $(ODS_CORE_ENV_ENCRYPTED) with Tailor. Check TAILOR_PRIVATE_KEY.)
+endif
+ODS_CORE_ENV_VARIABLES := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' $(ODS_CORE_ENV_DECRYPTED))
+$(eval $(file <$(ODS_CORE_ENV_DECRYPTED)))
+$(shell rm -f $(ODS_CORE_ENV_DECRYPTED))
+export $(ODS_CORE_ENV_VARIABLES)
 
 # Load environment variables from ods-core.ods-api-service.env file
 include ../ods-configuration/ods-core.ods-api-service.env
@@ -19,8 +43,6 @@ ifeq ($(INSECURE), $(filter $(INSECURE), true yes))
 endif
 
 # ODS API Service configuration files
-ODS_CONFIGURATION_DIR := ../ods-configuration
-ODS_CONFIGURATION_FULL_PATH := $(abspath $(ODS_CONFIGURATION_DIR))
 ODS_API_SERVICE_DATABASE_REPO := $(ODS_API_SERVICE_DIR:-.../ods-api-service)
 
 # REPOSITORIES
@@ -136,7 +158,7 @@ install-sonarqube: apply-sonarqube-chart start-sonarqube-build configure-sonarqu
 ## Apply OpenShift resources related to the SonarQube.
 apply-sonarqube-chart:
 	cd sonarqube/chart && envsubst < values.yaml.template > values.yaml && helm upgrade --install --namespace $(ODS_NAMESPACE) sonarqube . && rm values.yaml
-.PHONY: apply-sonarqube-build
+.PHONY: apply-sonarqube-chart
 
 ## Start build of BuildConfig "sonarqube".
 start-sonarqube-build:
