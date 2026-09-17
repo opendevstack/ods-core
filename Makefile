@@ -86,12 +86,12 @@ install-jenkins: apply-jenkins-build start-jenkins-build apply-jenkins-deploy
 
 ## Update OpenShift resources related to Jenkins images.
 apply-jenkins-build:
-	cd jenkins/ocp-config/build && tailor apply --namespace $(ODS_NAMESPACE)
+	cd jenkins/ocp-config/build && ../../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE)
 .PHONY: apply-jenkins-build
 
 ## Install a jenkins instance in the ods namespace (needed by the provisioning app)
 apply-jenkins-deploy:
-	cd jenkins/ocp-config/deploy && tailor apply --namespace $(ODS_NAMESPACE) --selector template=ods-jenkins-template
+	cd jenkins/ocp-config/deploy && ../../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE) --selector template=ods-jenkins-template
 .PHONY: apply-jenkins-deploy
 
 ## Start build of all Jenkins BuildConfig resources.
@@ -121,7 +121,7 @@ install-provisioning-app: apply-provisioning-app-build start-provisioning-app-bu
 
 ## Update OpenShift resources related to the Provisioning App image.
 apply-provisioning-app-build:
-	cd ods-provisioning-app/ocp-config && tailor apply --namespace $(ODS_NAMESPACE) is,bc
+	cd ods-provisioning-app/ocp-config && ../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE) is,bc
 .PHONY: apply-provisioning-app-build
 
 ## Start build of BuildConfig "ods-provisioning-app".
@@ -131,7 +131,7 @@ start-provisioning-app-build:
 
 ## Update OpenShift resources related to the Provisioning App service.
 apply-provisioning-app-deploy:
-	cd ods-provisioning-app/ocp-config && tailor apply --namespace $(ODS_NAMESPACE) --exclude is,bc
+	cd ods-provisioning-app/ocp-config && ../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE) --exclude is,bc
 .PHONY: apply-provisioning-app-deploy
 
 # DOCUMENT GENERATION SERVICE IMAGE
@@ -141,7 +141,7 @@ install-doc-gen: apply-doc-gen-build start-doc-gen-build
 
 ## Update OpenShift resources related to the Document Generation image.
 apply-doc-gen-build:
-	cd ods-document-generation-svc/ocp-config && tailor apply --namespace $(ODS_NAMESPACE)
+	cd ods-document-generation-svc/ocp-config && ../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE)
 .PHONY: apply-doc-gen-build
 
 ## Start build of BuildConfig "ods-doc-gen-svc".
