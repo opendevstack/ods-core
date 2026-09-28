@@ -110,6 +110,14 @@ else
   cd - &> /dev/null
 fi
 
+GITIGNORE_FILE="${ACTUAL_CONFIG_LOCATION}/.gitignore"
+touch "${GITIGNORE_FILE}"
+for ignorePattern in "*.key" "*.env" "*.sample"; do
+  if ! grep -Fqx -- "${ignorePattern}" "${GITIGNORE_FILE}"; then
+    printf '%s\n' "${ignorePattern}" >> "${GITIGNORE_FILE}"
+  fi
+done
+
 echo ""
 
 cd ${SAMPLE_CONFIG_LOCATION}
@@ -151,3 +159,50 @@ else
   echo_error "Not all params in .env.samplple files are present in their counterpart .env files."
   exit 1
 fi
+
+echo ""
+read -r -p "Generate new Tailor encryption keys in ${ACTUAL_CONFIG_LOCATION}? [y/N] " generateKeys
+case "${generateKeys,,}" in
+  y|yes)
+    if [[ -e "${ACTUAL_CONFIG_LOCATION}/private.key" ]]; then
+      echo_error "${ACTUAL_CONFIG_LOCATION}/private.key already exists; refusing to overwrite existing key material."
+      exit 1
+    fi
+    if [[ -e "${ACTUAL_CONFIG_LOCATION}/ods-core.env.enc" || -e "${ACTUAL_CONFIG_LOCATION}/ods-core.ods-api-service.env.enc" ]]; then
+      echo_error "An encrypted ODS env file already exists without its private key; refusing to generate an unusable replacement key."
+      exit 1
+    fi
+    read -r -p "Enter email for the Tailor key pair: " tailorEmail
+    if [[ -z "${tailorEmail}" ]]; then
+      echo_error "Email is required to generate Tailor encryption keys."
+      exit 1
+    fi
+    tailor --private-key "${ACTUAL_CONFIG_LOCATION}/private.key" secrets generate-key "${tailorEmail}"
+    ;;
+esac
+
+publicKey=$(find "${ACTUAL_CONFIG_LOCATION}" -maxdepth 1 -type f -name '*.key' ! -name 'private.key' -print -quit)
+if [[ -z "${publicKey}" ]]; then
+  echo_error "No Tailor public key found in ${ACTUAL_CONFIG_LOCATION}; generate or add a key before encrypting."
+  exit 1
+fi
+
+editorScript=$(mktemp "${TMPDIR:-/tmp}/ods-env-editor.XXXXXX")
+editorWorkDir=$(mktemp -d "${TMPDIR:-/tmp}/ods-env-encrypt.XXXXXX")
+trap 'rm -f -- "${editorScript}"; rm -rf -- "${editorWorkDir}"' EXIT
+printf '%s\n' '#!/usr/bin/env bash' 'set -eu' 'cp -- "${ODS_ENV_SOURCE}" "$1"' > "${editorScript}"
+chmod 700 "${editorScript}"
+
+for envFile in ods-core.env ods-core.ods-api-service.env; do
+  echo_info "Encrypting ${envFile} with Tailor ..."
+  (
+    cd "${editorWorkDir}"
+    ODS_ENV_SOURCE="${ACTUAL_CONFIG_LOCATION}/${envFile}" \
+      EDITOR="${editorScript}" \
+      tailor \
+        --public-key-dir "${ACTUAL_CONFIG_LOCATION}" \
+        --private-key "${ACTUAL_CONFIG_LOCATION}/private.key" \
+        secrets edit "${ACTUAL_CONFIG_LOCATION}/${envFile}.enc"
+  )
+  echo_done "Encrypted configuration written to ${ACTUAL_CONFIG_LOCATION}/${envFile}.enc."
+done
