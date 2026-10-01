@@ -18,6 +18,7 @@ MAKEFLAGS += --no-builtin-rules
 # Tailor's .B64 suffix is normalized to the unsuffixed Make variable
 # (for example, ODS_NAMESPACE.B64 becomes ODS_NAMESPACE). Explicit _B64
 # entries remain unchanged and keep their _B64 suffix.
+ifneq ($(strip $(MAKECMDGOALS)),prepare-config)
 ODS_CONFIGURATION_DIR := ../ods-configuration
 ODS_CONFIGURATION_FULL_PATH := $(abspath $(ODS_CONFIGURATION_DIR))
 ODS_CORE_ENV_ENCRYPTED := $(ODS_CONFIGURATION_FULL_PATH)/ods-core.env.enc
@@ -25,16 +26,25 @@ TAILOR_PRIVATE_KEY ?= $(ODS_CONFIGURATION_FULL_PATH)/private.key
 ODS_CORE_ENV_DECRYPTED := $(shell mktemp)
 $(shell tailor --private-key $(TAILOR_PRIVATE_KEY) secrets reveal $(ODS_CORE_ENV_ENCRYPTED) | sed -E '/^[[:space:]]*#/d;/^[[:space:]]*$$/d;s/^([A-Za-z_][A-Za-z0-9_]*)\.B64=(.*)$$/\1=\2/' > $(ODS_CORE_ENV_DECRYPTED) || rm -f $(ODS_CORE_ENV_DECRYPTED))
 ifeq ($(wildcard $(ODS_CORE_ENV_DECRYPTED)),)
-	$(error Could not decrypt $(ODS_CORE_ENV_ENCRYPTED) with Tailor. Check TAILOR_PRIVATE_KEY.)
+$(error Could not decrypt $(ODS_CORE_ENV_ENCRYPTED) with Tailor. Check TAILOR_PRIVATE_KEY.)
 endif
 ODS_CORE_ENV_VARIABLES := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' $(ODS_CORE_ENV_DECRYPTED))
 $(eval $(file <$(ODS_CORE_ENV_DECRYPTED)))
 $(shell rm -f $(ODS_CORE_ENV_DECRYPTED))
 export $(ODS_CORE_ENV_VARIABLES)
 
-# Load environment variables from ods-core.ods-api-service.env file
-include ../ods-configuration/ods-core.ods-api-service.env
-export $(shell sed 's/=.*//' ../ods-configuration/ods-core.ods-api-service.env)
+# Load environment variables from encrypted ods-core.ods-api-service.env file
+ODS_API_SERVICE_ENV_ENCRYPTED := $(ODS_CONFIGURATION_FULL_PATH)/ods-core.ods-api-service.env.enc
+ODS_API_SERVICE_ENV_DECRYPTED := $(shell mktemp)
+$(shell tailor --private-key $(TAILOR_PRIVATE_KEY) secrets reveal $(ODS_API_SERVICE_ENV_ENCRYPTED) | sed -E '/^[[:space:]]*#/d;/^[[:space:]]*$$/d' > $(ODS_API_SERVICE_ENV_DECRYPTED) || rm -f $(ODS_API_SERVICE_ENV_DECRYPTED))
+ifeq ($(wildcard $(ODS_API_SERVICE_ENV_DECRYPTED)),)
+$(error Could not decrypt $(ODS_API_SERVICE_ENV_ENCRYPTED) with Tailor. Check TAILOR_PRIVATE_KEY.)
+endif
+ODS_API_SERVICE_ENV_VARIABLES := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' $(ODS_API_SERVICE_ENV_DECRYPTED))
+$(eval $(file <$(ODS_API_SERVICE_ENV_DECRYPTED)))
+$(shell rm -f $(ODS_API_SERVICE_ENV_DECRYPTED))
+export $(ODS_API_SERVICE_ENV_VARIABLES)
+endif
 
 INSECURE := false
 INSECURE_FLAG :=

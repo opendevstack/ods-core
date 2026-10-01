@@ -5,13 +5,18 @@ ODS_CONFIGURATION_DIR := ../../ods-configuration
 ODS_CONFIGURATION_FULL_PATH := $(abspath $(ODS_CONFIGURATION_DIR))
 ODS_API_SERVICE_DATABASE_REPO := $(ODS_API_SERVICE_DIR:-.../ods-api-service)
 
-# Load environment variables from ods-core.env file
-include ../../ods-configuration/ods-core.env
-export $(shell sed 's/=.*//' ../../ods-configuration/ods-core.env)
-
-# Load environment variables from ods-core.ods-api-service.env file
-include ../../ods-configuration/ods-core.ods-api-service.env
-export $(shell sed 's/=.*//' ../../ods-configuration/ods-core.ods-api-service.env)
+# Load environment variables from encrypted ods-core.ods-api-service.env file
+ODS_API_SERVICE_ENV_ENCRYPTED := $(ODS_CONFIGURATION_FULL_PATH)/ods-core.ods-api-service.env.enc
+TAILOR_PRIVATE_KEY ?= $(ODS_CONFIGURATION_FULL_PATH)/private.key
+ODS_API_SERVICE_ENV_DECRYPTED := $(shell mktemp)
+$(shell tailor --private-key $(TAILOR_PRIVATE_KEY) secrets reveal $(ODS_API_SERVICE_ENV_ENCRYPTED) | sed -E '/^[[:space:]]*#/d;/^[[:space:]]*$$/d' > $(ODS_API_SERVICE_ENV_DECRYPTED) || rm -f $(ODS_API_SERVICE_ENV_DECRYPTED))
+ifeq ($(wildcard $(ODS_API_SERVICE_ENV_DECRYPTED)),)
+$(error Could not decrypt $(ODS_API_SERVICE_ENV_ENCRYPTED) with Tailor. Check TAILOR_PRIVATE_KEY.)
+endif
+ODS_API_SERVICE_ENV_VARIABLES := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' $(ODS_API_SERVICE_ENV_DECRYPTED))
+$(eval $(file <$(ODS_API_SERVICE_ENV_DECRYPTED)))
+$(shell rm -f $(ODS_API_SERVICE_ENV_DECRYPTED))
+export $(ODS_API_SERVICE_ENV_VARIABLES)
 
 .DEFAULT_GOAL := help
 
