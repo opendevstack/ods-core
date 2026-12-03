@@ -47,7 +47,8 @@ fi
 
 # Create aqua configmap
 cd ${SCRIPT_DIR}/ocp-config/aqua
-${TAILOR} -n ${NAMESPACE} apply ${NON_INTERACTIVE} ${REVEAL_SECRETS}
+TAILOR="${TAILOR}" "${SCRIPT_DIR}/../ocp-scripts/tailor-with-encrypted-config.sh" \
+  -n ${NAMESPACE} apply ${NON_INTERACTIVE} ${REVEAL_SECRETS}
 cd -
 
 echo "Done"

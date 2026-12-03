@@ -1,6 +1,7 @@
 namespace ods
 selector app=jenkins
-param-file ../../../../ods-configuration/ods-core.env
+param-file ../../../../ods-configuration/ods-core.env.enc
+private-key ../../../../ods-configuration/private.key
 ignore-unknown-parameters true
 
 bc,is
