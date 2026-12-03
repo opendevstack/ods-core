@@ -7,6 +7,7 @@
 
 ### Changed
 - Update configmap-reader role to include application.properties- #1425⁠ ([#1425](https://github.com/opendevstack/ods-core/pull/1425))
+- Updated encrypt and decrypt scripts for ods-api-service #1429⁠ ([#1425](https://github.com/opendevstack/ods-core/pull/1429))
 
 ### Fixed
 - Fixed Jenkinsfile script + shell commands to escape untrusted shell parameters ([#1426](https://github.com/opendevstack/ods-core/pull/1426))
