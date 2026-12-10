@@ -92,8 +92,8 @@ apis:
     ansible-workflow-name: ${API_PROJECTS_MINIEDP_PROVISION_WORKFLOW_NAME:}
     locations: ${API_PROJECTS_LOCATIONS:}
     provisioned-components:
-      allowed-values:{{ toYaml .Values.apis.projects.instances.provisionedComponents.allowedValues | nindent 8 }}
-      mandatory-values:{{ toYaml .Values.apis.projects.instances.provisionedComponents.mandatoryValues | nindent 8 }}
+      allowed-values:{{ toYaml .Values.apis.projects.provisionedComponents.allowedValues | nindent 8 }}
+      mandatory-values:{{ toYaml .Values.apis.projects.provisionedComponents.mandatoryValues | nindent 8 }}
 
   project-components:
    enabled: {{ .Values.apis.projectComponents.enabled | default false }}
