@@ -4,13 +4,47 @@ SHELL = /bin/bash
 MAKEFLAGS += --warn-undefined-variables
 MAKEFLAGS += --no-builtin-rules
 
-# Load environment variables from ods-core.env file
-include ../ods-configuration/ods-core.env
-export $(shell sed 's/=.*//' ../ods-configuration/ods-core.env)
+# Load environment variables from encrypted ods-core.env file.
+#
+# Usage:
+#   - Keep encrypted values in ../ods-configuration/ods-core.env.enc.
+#   - Keep the matching Tailor private key in ../ods-configuration/private.key.
+#   - Override the key location when needed, for example:
+#       make TAILOR_PRIVATE_KEY=/path/to/private.key install-ods-project
+#
+# Tailor reveals the file into a temporary plaintext file. The file is read
+# with Make's $(file <...) function so newlines and values containing spaces
+# are preserved. It is removed immediately after Make evaluates its contents.
+# Tailor's .B64 suffix is normalized to the unsuffixed Make variable
+# (for example, ODS_NAMESPACE.B64 becomes ODS_NAMESPACE). Explicit _B64
+# entries remain unchanged and keep their _B64 suffix.
+ifneq ($(strip $(MAKECMDGOALS)),prepare-config)
+ODS_CONFIGURATION_DIR := ../ods-configuration
+ODS_CONFIGURATION_FULL_PATH := $(abspath $(ODS_CONFIGURATION_DIR))
+ODS_CORE_ENV_ENCRYPTED := $(ODS_CONFIGURATION_FULL_PATH)/ods-core.env.enc
+TAILOR_PRIVATE_KEY ?= $(ODS_CONFIGURATION_FULL_PATH)/private.key
+ODS_CORE_ENV_DECRYPTED := $(shell mktemp)
+$(shell tailor --private-key $(TAILOR_PRIVATE_KEY) secrets reveal $(ODS_CORE_ENV_ENCRYPTED) | sed -E '/^[[:space:]]*#/d;/^[[:space:]]*$$/d;s/^([A-Za-z_][A-Za-z0-9_]*)\.B64=(.*)$$/\1=\2/' > $(ODS_CORE_ENV_DECRYPTED) || rm -f $(ODS_CORE_ENV_DECRYPTED))
+ifeq ($(wildcard $(ODS_CORE_ENV_DECRYPTED)),)
+$(error Could not decrypt $(ODS_CORE_ENV_ENCRYPTED) with Tailor. Check TAILOR_PRIVATE_KEY.)
+endif
+ODS_CORE_ENV_VARIABLES := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' $(ODS_CORE_ENV_DECRYPTED))
+$(eval $(file <$(ODS_CORE_ENV_DECRYPTED)))
+$(shell rm -f $(ODS_CORE_ENV_DECRYPTED))
+export $(ODS_CORE_ENV_VARIABLES)
 
-# Load environment variables from ods-core.ods-api-service.env file
-include ../ods-configuration/ods-core.ods-api-service.env
-export $(shell sed 's/=.*//' ../ods-configuration/ods-core.ods-api-service.env)
+# Load environment variables from encrypted ods-core.ods-api-service.env file
+ODS_API_SERVICE_ENV_ENCRYPTED := $(ODS_CONFIGURATION_FULL_PATH)/ods-core.ods-api-service.env.enc
+ODS_API_SERVICE_ENV_DECRYPTED := $(shell mktemp)
+$(shell tailor --private-key $(TAILOR_PRIVATE_KEY) secrets reveal $(ODS_API_SERVICE_ENV_ENCRYPTED) | sed -E '/^[[:space:]]*#/d;/^[[:space:]]*$$/d' > $(ODS_API_SERVICE_ENV_DECRYPTED) || rm -f $(ODS_API_SERVICE_ENV_DECRYPTED))
+ifeq ($(wildcard $(ODS_API_SERVICE_ENV_DECRYPTED)),)
+$(error Could not decrypt $(ODS_API_SERVICE_ENV_ENCRYPTED) with Tailor. Check TAILOR_PRIVATE_KEY.)
+endif
+ODS_API_SERVICE_ENV_VARIABLES := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' $(ODS_API_SERVICE_ENV_DECRYPTED))
+$(eval $(file <$(ODS_API_SERVICE_ENV_DECRYPTED)))
+$(shell rm -f $(ODS_API_SERVICE_ENV_DECRYPTED))
+export $(ODS_API_SERVICE_ENV_VARIABLES)
+endif
 
 INSECURE := false
 INSECURE_FLAG :=
@@ -19,8 +53,6 @@ ifeq ($(INSECURE), $(filter $(INSECURE), true yes))
 endif
 
 # ODS API Service configuration files
-ODS_CONFIGURATION_DIR := ../ods-configuration
-ODS_CONFIGURATION_FULL_PATH := $(abspath $(ODS_CONFIGURATION_DIR))
 ODS_API_SERVICE_DATABASE_REPO := $(ODS_API_SERVICE_DIR:-.../ods-api-service)
 
 # REPOSITORIES
@@ -64,12 +96,12 @@ install-jenkins: apply-jenkins-build start-jenkins-build apply-jenkins-deploy
 
 ## Update OpenShift resources related to Jenkins images.
 apply-jenkins-build:
-	cd jenkins/ocp-config/build && tailor apply --namespace $(ODS_NAMESPACE)
+	cd jenkins/ocp-config/build && ../../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE)
 .PHONY: apply-jenkins-build
 
 ## Install a jenkins instance in the ods namespace (needed by the provisioning app)
 apply-jenkins-deploy:
-	cd jenkins/ocp-config/deploy && tailor apply --namespace $(ODS_NAMESPACE) --selector template=ods-jenkins-template
+	cd jenkins/ocp-config/deploy && ../../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE) --selector template=ods-jenkins-template
 .PHONY: apply-jenkins-deploy
 
 ## Start build of all Jenkins BuildConfig resources.
@@ -99,7 +131,7 @@ install-provisioning-app: apply-provisioning-app-build start-provisioning-app-bu
 
 ## Update OpenShift resources related to the Provisioning App image.
 apply-provisioning-app-build:
-	cd ods-provisioning-app/ocp-config && tailor apply --namespace $(ODS_NAMESPACE) is,bc
+	cd ods-provisioning-app/ocp-config && ../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE) is,bc
 .PHONY: apply-provisioning-app-build
 
 ## Start build of BuildConfig "ods-provisioning-app".
@@ -109,7 +141,7 @@ start-provisioning-app-build:
 
 ## Update OpenShift resources related to the Provisioning App service.
 apply-provisioning-app-deploy:
-	cd ods-provisioning-app/ocp-config && tailor apply --namespace $(ODS_NAMESPACE) --exclude is,bc
+	cd ods-provisioning-app/ocp-config && ../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE) --exclude is,bc
 .PHONY: apply-provisioning-app-deploy
 
 # DOCUMENT GENERATION SERVICE IMAGE
@@ -119,7 +151,7 @@ install-doc-gen: apply-doc-gen-build start-doc-gen-build
 
 ## Update OpenShift resources related to the Document Generation image.
 apply-doc-gen-build:
-	cd ods-document-generation-svc/ocp-config && tailor apply --namespace $(ODS_NAMESPACE)
+	cd ods-document-generation-svc/ocp-config && ../../ocp-scripts/tailor-with-encrypted-config.sh apply --namespace $(ODS_NAMESPACE)
 .PHONY: apply-doc-gen-build
 
 ## Start build of BuildConfig "ods-doc-gen-svc".
@@ -136,7 +168,7 @@ install-sonarqube: apply-sonarqube-chart start-sonarqube-build configure-sonarqu
 ## Apply OpenShift resources related to the SonarQube.
 apply-sonarqube-chart:
 	cd sonarqube/chart && envsubst < values.yaml.template > values.yaml && helm upgrade --install --namespace $(ODS_NAMESPACE) sonarqube . && rm values.yaml
-.PHONY: apply-sonarqube-build
+.PHONY: apply-sonarqube-chart
 
 ## Start build of BuildConfig "sonarqube".
 start-sonarqube-build:
